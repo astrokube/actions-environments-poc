@@ -1,5 +1,7 @@
 # Prueba de aprobaciones con environments: el job que declara un environment con revisores obligatorios
 # espera a que uno de ellos lo apruebe antes de empezar.
+# El job de SANDBOX lleva un concurrency por version (X.Y.Z): una candidata posterior de la misma version,
+# ya construida, cancela la que esta esperando la aprobacion de SANDBOX.
 name: aprobaciones
 
 on:
@@ -9,6 +11,10 @@ on:
         description: Version de prueba (X.Y.Z-rcN)
         type: string
         default: 1.0.0-rc1
+      fallar_build:
+        description: Hace fallar la construccion (la candidata no llega a SANDBOX)
+        type: boolean
+        default: false
 
 run-name: aprobaciones ${{ inputs.version }}
 
@@ -16,14 +22,33 @@ jobs:
   construir:
     name: Construir
     runs-on: ubuntu-latest
+    outputs:
+      base: ${{ steps.version.outputs.base }}
     steps:
-      - run: echo "Construyendo ${{ inputs.version }}"
+      - name: Version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "base=${VERSION%-rc*}" >> "$GITHUB_OUTPUT"
+      - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+          FALLAR: ${{ inputs.fallar_build }}
+        run: |
+          echo "Construyendo ${VERSION}"
+          if [ "$FALLAR" = true ]; then
+            echo "::error::Build fallido a proposito"
+            exit 1
+          fi
 
   sandbox:
     name: SANDBOX
     needs: construir
     runs-on: ubuntu-latest
     environment: sandbox
+    concurrency:
+      group: sandbox-${{ needs.construir.outputs.base }}
+      cancel-in-progress: true
     steps:
       - run: echo "Desplegando ${{ inputs.version }} en SANDBOX"
 
