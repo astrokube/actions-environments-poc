@@ -1,0 +1,36 @@
+# Prueba de aprobaciones con environments: el job que declara un environment con revisores obligatorios
+# espera a que uno de ellos lo apruebe antes de empezar.
+name: aprobaciones
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version de prueba (X.Y.Z-rcN)
+        type: string
+        default: 1.0.0-rc1
+
+run-name: aprobaciones ${{ inputs.version }}
+
+jobs:
+  construir:
+    name: Construir
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Construyendo ${{ inputs.version }}"
+
+  sandbox:
+    name: SANDBOX
+    needs: construir
+    runs-on: ubuntu-latest
+    environment: sandbox
+    steps:
+      - run: echo "Desplegando ${{ inputs.version }} en SANDBOX"
+
+  prod:
+    name: PROD
+    needs: sandbox
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - run: echo "Desplegando ${{ inputs.version }} en PROD"
